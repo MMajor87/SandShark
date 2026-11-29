@@ -1,0 +1,60 @@
+# ci on the self hosted forgejo, mirroring the build and test half of .github/workflows/ci.yml.
+# forgejo only falls back to .github/workflows while this folder does not exist, so keeping a
+# workflow here also stops it from running the github release workflows on every tag.
+#
+# the runner is a debian container (runs-on: docker), not a github ubuntu image: python comes
+# from apt instead of setup-python, and the systemd install and nsis installer steps are left to
+# github actions, which has a real vm for them.
+name: CI
+
+on:
+  push:
+    branches: [main, development]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  ci:
+    name: Build & Test
+    runs-on: docker
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Format check
+        run: bun format:check
+
+      - name: Lint
+        run: bun lint
+
+      - name: Typecheck
+        run: bun check-types
+
+      # the discord.py compatibility test runs a real discord.py bot against the server
+      - name: Install Python and discord.py
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends python3 python3-venv
+          python3 -m venv /opt/discord-py
+          /opt/discord-py/bin/pip install -r apps/server/src/http/__tests__/fixtures/requirements.txt
+
+      - name: Run tests
+        run: bun run test
+        env:
+          # a missing discord.py fails the run here instead of skipping its test
+          REQUIRE_DISCORD_PY: '1'
+          SANDSHARK_PYTHON: /opt/discord-py/bin/python
+
+      - name: Build
+        working-directory: apps/server
+        run: bun run build

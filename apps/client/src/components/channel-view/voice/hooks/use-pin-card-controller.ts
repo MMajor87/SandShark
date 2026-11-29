@@ -1,44 +1,30 @@
-import { setPinnedCard } from '@/features/server/voice/actions';
-import { usePinnedCard } from '@/features/server/voice/hooks';
-import { useCallback } from 'react';
-
-enum PinnedCardType {
-  USER = 'user',
-  SCREEN_SHARE = 'screen-share',
-  EXTERNAL_STREAM = 'external-stream'
-}
-
-type TPinnedCard = {
-  id: string;
-  type: PinnedCardType;
-  userId: number;
-};
+import { PinnedCardType, type TPinnedCard } from '@/features/server/types';
+import { pinCard, unpinCard } from '@/features/server/voice/actions';
+import { usePinnedCards } from '@/features/server/voice/hooks';
+import { useCallback, useMemo } from 'react';
 
 const usePinCardController = () => {
-  const pinnedCard = usePinnedCard();
+  const pinnedCards = usePinnedCards();
 
-  const pinCard = useCallback((card: TPinnedCard) => {
-    setPinnedCard(card);
-  }, []);
-
-  const unpinCard = useCallback(() => {
-    setPinnedCard(undefined);
-  }, []);
+  const pinnedCardIds = useMemo(
+    () => pinnedCards.map((card) => card.id),
+    [pinnedCards]
+  );
 
   const isPinned = useCallback(
-    (cardId: string) => {
-      return pinnedCard?.id === cardId;
-    },
-    [pinnedCard]
+    (cardId: string) => pinnedCardIds.includes(cardId),
+    [pinnedCardIds]
   );
 
   return {
-    pinnedCard,
+    pinnedCards,
+    pinnedCardIds,
     pinCard,
     unpinCard,
     isPinned
   };
 };
 
+// re-exported so the cards keep importing the pin types from the controller
 export { PinnedCardType, usePinCardController };
 export type { TPinnedCard };

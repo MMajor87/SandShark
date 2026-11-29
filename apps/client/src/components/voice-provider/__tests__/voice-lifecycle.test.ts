@@ -51,7 +51,8 @@ mock.module('@/features/server/voice/hooks', () => ({
 }));
 mock.module('@/features/server/voice/actions', () => ({
   updateOwnVoiceState,
-  clearLocalVoiceSession
+  clearLocalVoiceSession,
+  isScreenShareWatched: () => false
 }));
 mock.module('@/features/server/hooks', () => ({
   useIsConnected: () => !disconnected

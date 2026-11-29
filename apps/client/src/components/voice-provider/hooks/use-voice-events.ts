@@ -1,5 +1,6 @@
 import { useCurrentVoiceChannelId } from '@/features/server/channels/hooks';
 import { useOwnUserId } from '@/features/server/users/hooks';
+import { isScreenShareWatched } from '@/features/server/voice/actions';
 import { voiceLogger } from '@/helpers/browser-logger';
 import { getTRPCClient } from '@/lib/trpc';
 import type { TRemoteUserStreamKinds } from '@/types';
@@ -7,7 +8,7 @@ import { StreamKind } from '@sandshark/shared';
 import type { RtpCapabilities } from 'mediasoup-client/types';
 import type { RefObject } from 'react';
 import { useEffect } from 'react';
-import { isOwnProducerEvent } from '../helpers';
+import { isOptInStreamKind, isOwnProducerEvent } from '../helpers';
 
 type TEvents = {
   consume: (
@@ -66,6 +67,16 @@ const useVoiceEvents = ({
 
           if (isOwnProducerEvent(remoteId, ownUserId, kind)) {
             voiceLogger.info('events: ignoring own new producer', {
+              kind,
+              channelId
+            });
+
+            return;
+          }
+
+          if (isOptInStreamKind(kind) && !isScreenShareWatched(remoteId)) {
+            voiceLogger.info('events: new producer not watched, skipped', {
+              remoteId,
               kind,
               channelId
             });

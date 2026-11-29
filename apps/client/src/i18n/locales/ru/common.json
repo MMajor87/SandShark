@@ -162,5 +162,10 @@
   "botDidNotRespond": "Бот не ответил на /{{command}}.",
   "failedRunBotCommand": "Не удалось выполнить команду",
   "failedUseComponent": "Не получилось, попробуйте ещё раз",
-  "botSelectApply": "Применить"
+  "botSelectApply": "Применить",
+  "watchStream": "Смотреть трансляцию",
+  "stopWatchingStream": "Перестать смотреть",
+  "userIsSharingScreen": "{{name}} демонстрирует экран",
+  "userScreen": "Экран {{name}}",
+  "failedWatchStream": "Не удалось начать просмотр трансляции"
 }

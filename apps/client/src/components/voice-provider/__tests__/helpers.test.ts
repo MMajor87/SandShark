@@ -1,6 +1,6 @@
 import { StreamKind } from '@sandshark/shared';
 import { describe, expect, test } from 'bun:test';
-import { isOwnProducerEvent } from '../helpers';
+import { isOptInStreamKind, isOwnProducerEvent } from '../helpers';
 
 describe('isOwnProducerEvent', () => {
   test('should treat a producer with our own user id as ours', () => {
@@ -25,5 +25,19 @@ describe('isOwnProducerEvent', () => {
 
   test('should treat nothing as ours before the own user id is known', () => {
     expect(isOwnProducerEvent(1, undefined, StreamKind.AUDIO)).toBe(false);
+  });
+});
+
+describe('isOptInStreamKind', () => {
+  test('should make the screen share and its audio opt in', () => {
+    expect(isOptInStreamKind(StreamKind.SCREEN)).toBe(true);
+    expect(isOptInStreamKind(StreamKind.SCREEN_AUDIO)).toBe(true);
+  });
+
+  test('should keep every other stream automatic', () => {
+    expect(isOptInStreamKind(StreamKind.AUDIO)).toBe(false);
+    expect(isOptInStreamKind(StreamKind.VIDEO)).toBe(false);
+    expect(isOptInStreamKind(StreamKind.EXTERNAL_AUDIO)).toBe(false);
+    expect(isOptInStreamKind(StreamKind.EXTERNAL_VIDEO)).toBe(false);
   });
 });

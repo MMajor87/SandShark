@@ -9,8 +9,9 @@ import {
   alwaysShowVoiceControlsSelector,
   hideNonVideoParticipantsSelector,
   hideOwnScreenShareSelector,
+  isScreenShareWatchedSelector,
   ownVoiceStateSelector,
-  pinnedCardSelector,
+  pinnedCardsSelector,
   showUserBannersInVoiceSelector,
   voiceChannelAudioExternalStreamsSelector,
   voiceChannelExternalStreamsListSelector,
@@ -42,7 +43,12 @@ export const useVoice = () => {
 
 export const useOwnVoiceState = () => useSelector(ownVoiceStateSelector);
 
-export const usePinnedCard = () => useSelector(pinnedCardSelector);
+export const usePinnedCards = () => useSelector(pinnedCardsSelector);
+
+export const useIsScreenShareWatched = (userId: number) =>
+  useSelector((state: IRootState) =>
+    isScreenShareWatchedSelector(state, userId)
+  );
 
 export const useVoiceMoveTargetChannelId = () =>
   useSelector(voiceMoveTargetChannelIdSelector);

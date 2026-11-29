@@ -204,6 +204,11 @@ const isOwnProducerEvent = (
   return ownUserId !== undefined && remoteId === ownUserId;
 };
 
+// screen shares are only received once the viewer opts in to watching them, everything else
+// in the channel is received as soon as it starts
+const isOptInStreamKind = (kind: StreamKind): boolean =>
+  kind === StreamKind.SCREEN || kind === StreamKind.SCREEN_AUDIO;
+
 const getSimulcastCodec = (
   rtpCapabilities: RtpCapabilities | null
 ): RtpCodecCapability | undefined =>
@@ -220,6 +225,7 @@ export {
   getStoredStreamQuality,
   getStreamQualityDropdownValue,
   getStreamQualityStorageKey,
+  isOptInStreamKind,
   isOwnProducerEvent,
   loadStreamQualitiesFromStorage,
   normalizeStreamQuality,

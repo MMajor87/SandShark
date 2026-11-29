@@ -1,14 +1,22 @@
 import { useVoiceStats } from '@/components/voice-provider/stats-context';
 import { useVolumeControl } from '@/components/voice-provider/volume-control-context';
 import { useWebRtcSimulcastEnabled } from '@/features/server/hooks';
-import { useOwnUserId, useUserById } from '@/features/server/users/hooks';
-import { useVoice } from '@/features/server/voice/hooks';
+import {
+  useIsOwnUser,
+  useOwnUserId,
+  useUserById
+} from '@/features/server/users/hooks';
+import {
+  useIsScreenShareWatched,
+  useVoice
+} from '@/features/server/voice/hooks';
 import { useStreamQualityData } from '@/hooks/use-stream-quality-data';
 import { cn } from '@/lib/utils';
 import { StreamKind } from '@sandshark/shared';
 import { IconButton } from '@sandshark/ui';
-import { Monitor, ZoomIn, ZoomOut } from 'lucide-react';
+import { EyeOff, Monitor, ZoomIn, ZoomOut } from 'lucide-react';
 import { memo, useCallback, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { CardTheme } from './card-theme';
 import { FullscreenButton } from './fullscreen-button';
 import {
@@ -28,6 +36,7 @@ import { useVoiceRefs } from './hooks/use-voice-refs';
 import { PictureInPictureButton } from './picture-in-picture-button';
 import { PinButton } from './pin-button';
 import { QualityButton } from './quality-button';
+import { ScreenSharePlaceholder } from './screen-share-placeholder';
 import { VolumeButton } from './volume-button';
 
 type TScreenShareCardProps = {
@@ -41,7 +50,7 @@ type TScreenShareCardProps = {
   isAnyCardPinned?: boolean;
 };
 
-const ScreenShareCard = memo(
+const ScreenShareStream = memo(
   ({
     userId,
     isPinned = false,
@@ -52,6 +61,7 @@ const ScreenShareCard = memo(
     showPinControls = true,
     isAnyCardPinned = false
   }: TScreenShareCardProps) => {
+    const { t } = useTranslation('common');
     const user = useUserById(userId);
     const ownUserId = useOwnUserId();
     const { getUserScreenVolumeKey } = useVolumeControl();
@@ -69,7 +79,7 @@ const ScreenShareCard = memo(
       hasScreenShareAudioStream
     } = useVoiceRefs(userId);
 
-    const { getConsumerCodec } = useVoice();
+    const { getConsumerCodec, stopWatchingScreenShare } = useVoice();
     const transportStats = useVoiceStats();
 
     const videoStats = useVideoStats(screenShareRef, hasScreenShareStream);
@@ -140,7 +150,25 @@ const ScreenShareCard = memo(
       }
     }, [isPinned, onPin, onUnpin, cardId, userId, resetZoom]);
 
-    if (!user || !hasScreenShareStream) return null;
+    const handleStopWatching = useCallback(() => {
+      if (isPinned) onUnpin();
+
+      stopWatchingScreenShare(userId).catch(console.error);
+    }, [isPinned, onUnpin, stopWatchingScreenShare, userId]);
+
+    if (!user) return null;
+
+    if (!hasScreenShareStream) {
+      if (isOwnUser) return null;
+
+      return (
+        <ScreenSharePlaceholder
+          userId={userId}
+          isCompact={isCompact}
+          isConnecting
+        />
+      );
+    }
 
     return (
       <div
@@ -239,6 +267,16 @@ const ScreenShareCard = memo(
                 className={cardControlClass(isPinned)}
               />
             )}
+            {!isOwnUser && (
+              <IconButton
+                variant="ghost"
+                icon={EyeOff}
+                onClick={handleStopWatching}
+                title={t('stopWatchingStream')}
+                size={density.icon}
+                className={cardControlClass()}
+              />
+            )}
           </div>
         </div>
 
@@ -252,7 +290,7 @@ const ScreenShareCard = memo(
           <div className={cardBadgeClass(isCompact)}>
             <Monitor className="text-white shrink-0 size-3" />
             <p className={cn('leading-none truncate', density.label)}>
-              {user.name}'s screen
+              {t('userScreen', { name: user.name })}
               {(videoStats || codec) && (
                 <span className="text-muted-foreground text-xs ml-2 leading-none">
                   {codec}
@@ -280,6 +318,27 @@ const ScreenShareCard = memo(
     );
   }
 );
+
+ScreenShareStream.displayName = 'ScreenShareStream';
+
+// a remote share stays a placeholder until the viewer opts in, so nothing is received for
+// a share nobody is watching. The own share is a local preview and needs no opt in
+const ScreenShareCard = memo((props: TScreenShareCardProps) => {
+  const isOwnUser = useIsOwnUser(props.userId);
+  const isWatched = useIsScreenShareWatched(props.userId);
+
+  if (!isOwnUser && !isWatched) {
+    return (
+      <ScreenSharePlaceholder
+        userId={props.userId}
+        isCompact={!!props.isAnyCardPinned && !props.isPinned}
+        isConnecting={false}
+      />
+    );
+  }
+
+  return <ScreenShareStream {...props} />;
+});
 
 ScreenShareCard.displayName = 'ScreenShareCard';
 

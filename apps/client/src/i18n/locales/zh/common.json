@@ -162,5 +162,10 @@
   "botDidNotRespond": "机器人没有回应 /{{command}}。",
   "failedRunBotCommand": "无法运行该命令",
   "failedUseComponent": "操作失败，请重试",
-  "botSelectApply": "应用"
+  "botSelectApply": "应用",
+  "watchStream": "观看直播",
+  "stopWatchingStream": "停止观看",
+  "userIsSharingScreen": "{{name}} 正在共享屏幕",
+  "userScreen": "{{name}} 的屏幕",
+  "failedWatchStream": "无法开始观看直播"
 }

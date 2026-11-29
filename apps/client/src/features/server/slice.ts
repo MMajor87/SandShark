@@ -1,4 +1,3 @@
-import type { TPinnedCard } from '@/components/channel-view/voice/hooks/use-pin-card-controller';
 import { getLocalStorageItemBool, LocalStorageKey } from '@/helpers/storage';
 import type { TConversation, TConversationKey } from '@/types';
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
@@ -44,11 +43,13 @@ import {
   upsertDirectMessage,
   upsertFollowedThread
 } from './helpers';
-import type {
-  TDisconnectInfo,
-  TMessagesMap,
-  TReconnectState,
-  TVoiceReaction
+import {
+  PinnedCardType,
+  type TDisconnectInfo,
+  type TMessagesMap,
+  type TPinnedCard,
+  type TReconnectState,
+  type TVoiceReaction
 } from './types';
 import { MAX_VOICE_REACTIONS_PER_USER } from './voice/statics';
 
@@ -84,7 +85,9 @@ export interface IServerState {
   };
   externalStreamsMap: TExternalStreamsMap;
   ownVoiceState: TVoiceUserState;
-  pinnedCard: TPinnedCard | undefined;
+  pinnedCards: TPinnedCard[];
+  // users whose screen share this client opted in to receiving
+  watchedScreenShareUserIds: number[];
   channelPermissions: TChannelUserPermissionsMap;
   readStatesMap: {
     [channelId: number]: number | undefined;
@@ -146,7 +149,8 @@ const initialState: IServerState = {
     sharingScreen: false,
     serverMuted: false
   },
-  pinnedCard: undefined,
+  pinnedCards: [],
+  watchedScreenShareUserIds: [],
   channelPermissions: {},
   readStatesMap: {},
   followedThreads: {},
@@ -182,6 +186,18 @@ const initialState: IServerState = {
     LocalStorageKey.HIDE_OWN_SCREEN_SHARE,
     false
   )
+};
+
+// a share that ends, or a sharer who leaves, ends the opt-in and drops its pin, so the next
+// share asks again and the floating card does not follow a stream that is gone
+const endScreenShareViewing = (state: IServerState, userId: number) => {
+  state.watchedScreenShareUserIds = state.watchedScreenShareUserIds.filter(
+    (watchedUserId) => watchedUserId !== userId
+  );
+  state.pinnedCards = state.pinnedCards.filter(
+    (card) =>
+      card.type !== PinnedCardType.SCREEN_SHARE || card.userId !== userId
+  );
 };
 
 export const serverSlice = createSlice({
@@ -905,6 +921,8 @@ export const serverSlice = createSlice({
     ) => {
       const { channelId, userId } = action.payload;
 
+      endScreenShareViewing(state, userId);
+
       if (!state.voiceMap[channelId]) return;
 
       delete state.voiceMap[channelId].users[userId];
@@ -918,6 +936,10 @@ export const serverSlice = createSlice({
       }>
     ) => {
       const { channelId, userId, newState } = action.payload;
+
+      if (newState.sharingScreen === false) {
+        endScreenShareViewing(state, userId);
+      }
 
       if (!state.voiceMap[channelId]) return;
       if (!state.voiceMap[channelId].users[userId]) return;
@@ -972,8 +994,32 @@ export const serverSlice = createSlice({
         ...action.payload
       };
     },
-    setPinnedCard: (state, action: PayloadAction<TPinnedCard | undefined>) => {
-      state.pinnedCard = action.payload;
+    addPinnedCard: (state, action: PayloadAction<TPinnedCard>) => {
+      if (state.pinnedCards.some((card) => card.id === action.payload.id))
+        return;
+
+      state.pinnedCards.push(action.payload);
+    },
+    removePinnedCard: (state, action: PayloadAction<string>) => {
+      state.pinnedCards = state.pinnedCards.filter(
+        (card) => card.id !== action.payload
+      );
+    },
+    clearPinnedCards: (state) => {
+      state.pinnedCards = [];
+    },
+    addWatchedScreenShare: (state, action: PayloadAction<number>) => {
+      if (state.watchedScreenShareUserIds.includes(action.payload)) return;
+
+      state.watchedScreenShareUserIds.push(action.payload);
+    },
+    removeWatchedScreenShare: (state, action: PayloadAction<number>) => {
+      state.watchedScreenShareUserIds = state.watchedScreenShareUserIds.filter(
+        (userId) => userId !== action.payload
+      );
+    },
+    clearWatchedScreenShares: (state) => {
+      state.watchedScreenShareUserIds = [];
     },
     setHideNonVideoParticipants: (state, action: PayloadAction<boolean>) => {
       state.hideNonVideoParticipants = action.payload;

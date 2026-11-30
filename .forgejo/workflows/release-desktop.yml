@@ -162,7 +162,8 @@ jobs:
             tag_name = $tag
             target_commitish = $env:RELEASE_SHA
             name = $env:RELEASE_TITLE
-            body = (Get-Content release\RELEASE_NOTES.md -Raw)
+            # Get-Content -Raw adds note properties that ConvertTo-Json writes out as an object
+            body = [IO.File]::ReadAllText((Resolve-Path release\RELEASE_NOTES.md))
             prerelease = ($env:IS_PRERELEASE -eq 'true')
           } | ConvertTo-Json
           $release = Invoke-RestMethod -Method Post -Uri "$api/releases" -Headers $headers `

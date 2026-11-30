@@ -1,3 +1,14 @@
+# SandShark Server 0.7.0
+
+- Adds the `voice.closeConsumer` route. When a viewer stops watching a screen share, the server stops sending it to them, so a share nobody watches costs no bandwidth.
+- Updates the web client the server serves to browsers to SandShark 1.8.0: screen shares that are opt in, several streams watched and pinned at once, and the voice ping beside **Voice connected**. See the desktop release notes for the details.
+
+## Compatibility and upgrade
+
+Use SandShark Desktop 1.8.0 with this server. Earlier desktop versions keep working with it, and still receive every screen share automatically. There are no database migrations and no configuration changes. Back up the server's data before upgrading, as always.
+
+The release publishes Linux x64/arm64, Windows x64, and macOS arm64 binaries, the Windows setup, the Linux install script, and the versioned Docker image `ghcr.io/mmajor87/sandshark-server:0.7.0`. The workflow does not move a `latest` image tag. The desktop release remains GitHub's Latest release for desktop updater compatibility.
+
 # SandShark Server 0.6.2
 
 - Updates the web client the server serves to browsers to SandShark 1.7.0: invite links that work, settings reorganized around the desktop app, and the chosen accent tinting the whole interface. See the desktop release notes for the details.

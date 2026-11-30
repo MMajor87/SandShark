@@ -1,3 +1,14 @@
+# SandShark 1.8.0
+
+- Screen shares are opt in. Each share has its own card with a **Watch stream** button, and nothing is downloaded until you choose to watch. **Stop watching** ends the stream, and a share you are not watching uses no bandwidth. Webcams and microphones still start on their own.
+- Watch several things at once. A person's webcam and screen can be watched together, and so can several screens. Several cards can be pinned at once and share the stage in a grid.
+- When a share ends, watching it ends too. The next share asks again.
+- The voice panel shows your ping beside **Voice connected**: green below 100 ms, yellow below 250 ms and red above.
+
+## Upgrade notes
+
+Use this version with SandShark Server 0.7.0, and upgrade the server first. On earlier servers the app still connects, but **Stop watching** cannot release the stream on the server, so the server keeps sending it until you leave the voice channel. Desktop 1.7.0 updates itself to this version. The Windows installer does not deploy a server. This installer remains unsigned.
+
 # SandShark 1.7.0
 
 - Invite links work. **Copy invite link** gives a link others can use, and warns you when you are connected through `localhost`, which only works on your own computer. Paste an invite link into **Add server** in the app to join that server, or open it in a browser and choose **Open in the SandShark app**. Signing up through an invite works with both passwords and single sign-on.

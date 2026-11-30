@@ -1,0 +1,163 @@
+# builds the windows desktop installer on the self hosted forgejo. a sandshark-v* tag makes a
+# forgejo release next to the github one (tags are push mirrored, so both run). every push to
+# main also replaces the desktop-nightly pre-release, so the newest installer is always ready
+# to test. these are private copies: the desktop updater still reads github releases, and
+# nothing here is signed.
+#
+# runs on the windows host runner (runs-on: windows) because the build compiles a native .net
+# helper with powershell before electron-builder packages it.
+name: Release SandShark Desktop
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - 'sandshark-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing sandshark-v* tag to release. Leave empty for a nightly build of the chosen branch'
+        required: false
+        type: string
+
+jobs:
+  desktop:
+    name: Build Windows desktop installer
+    runs-on: windows
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: powershell
+    env:
+      RELEASE_TAG: ${{ inputs.tag || (forge.ref_type == 'tag' && forge.ref_name) || '' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_TAG || forge.sha }}
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+
+      - name: Setup Node for Electron Builder
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # a tag must match the package versions; anything else is a nightly of this commit
+      - name: Resolve release
+        id: release
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $clientVersion = (Get-Content apps/client/package.json -Raw | ConvertFrom-Json).version
+          $desktopVersion = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
+          if ($clientVersion -ne $desktopVersion) {
+            throw "SandShark client version '$clientVersion' does not match desktop version '$desktopVersion'."
+          }
+          $sha = (git rev-parse HEAD).Trim()
+          if ($env:RELEASE_TAG) {
+            if ($env:RELEASE_TAG -ne "sandshark-v$desktopVersion") {
+              throw "SandShark release tag '$env:RELEASE_TAG' does not match package version '$desktopVersion'."
+            }
+            $tag = $env:RELEASE_TAG
+            $title = "SandShark $desktopVersion"
+            $prerelease = 'false'
+          } else {
+            $tag = 'desktop-nightly'
+            $title = "SandShark desktop nightly ($desktopVersion, $($sha.Substring(0, 8)))"
+            $prerelease = 'true'
+          }
+          # powershell 5 appends utf-16 with >>, which the runner cannot read
+          [IO.File]::AppendAllText($env:GITHUB_OUTPUT, "version=$desktopVersion`nsha=$sha`ntag=$tag`ntitle=$title`nprerelease=$prerelease`n")
+
+      - name: Verify desktop security boundary
+        run: bun run --cwd apps/desktop check:security
+
+      - name: Build Windows installer
+        working-directory: apps/desktop
+        run: bun run package
+
+      - name: Generate checksums and notes
+        working-directory: apps/desktop
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          RELEASE_SHA: ${{ steps.release.outputs.sha }}
+          IS_PRERELEASE: ${{ steps.release.outputs.prerelease }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Get-ChildItem release -File |
+            Where-Object { $_.Name -like 'SandShark-*-Setup-x64.exe' -or $_.Name -eq 'latest.yml' -or $_.Extension -eq '.blockmap' } |
+            Get-FileHash -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash)  $($_.Path | Split-Path -Leaf)" } |
+            Set-Content release\SHA256SUMS.txt
+          $env:RELEASE_SHA | Set-Content release\BUILD_COMMIT.txt
+          if ($env:IS_PRERELEASE -eq 'true') {
+            "Nightly build of $env:GITHUB_REF_NAME at $env:RELEASE_SHA. Unsigned, for testing only; it is replaced by the next push." |
+              Set-Content release\RELEASE_NOTES.md
+          } else {
+            bun ../../packages/scripts/src/latest-release-notes.ts RELEASE_NOTES.md release\RELEASE_NOTES.md $env:RELEASE_VERSION
+            if ($LASTEXITCODE) { throw 'Could not extract the release notes.' }
+          }
+
+      # forgejo's release action is a bash script that installs jq with apt, so it cannot run
+      # on this windows host. the api calls it makes are few enough to do here
+      - name: Publish release on Forgejo
+        working-directory: apps/desktop
+        env:
+          FORGEJO_TOKEN: ${{ forge.token }}
+          RELEASE_TAG_NAME: ${{ steps.release.outputs.tag }}
+          RELEASE_TITLE: ${{ steps.release.outputs.title }}
+          RELEASE_SHA: ${{ steps.release.outputs.sha }}
+          IS_PRERELEASE: ${{ steps.release.outputs.prerelease }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $api = "$env:GITHUB_SERVER_URL/api/v1/repos/$env:GITHUB_REPOSITORY"
+          $headers = @{ Authorization = "token $env:FORGEJO_TOKEN" }
+          $tag = $env:RELEASE_TAG_NAME
+
+          if ($env:IS_PRERELEASE -eq 'true') {
+            try {
+              $old = Invoke-RestMethod -Uri "$api/releases/tags/$tag" -Headers $headers
+              Invoke-RestMethod -Method Delete -Uri "$api/releases/$($old.id)" -Headers $headers | Out-Null
+            } catch {
+              if ($_.Exception.Response.StatusCode.value__ -ne 404) { throw }
+            }
+            try {
+              Invoke-RestMethod -Method Delete -Uri "$api/tags/$tag" -Headers $headers | Out-Null
+            } catch {
+              if ($_.Exception.Response.StatusCode.value__ -ne 404) { throw }
+            }
+          }
+
+          $payload = @{
+            tag_name = $tag
+            target_commitish = $env:RELEASE_SHA
+            name = $env:RELEASE_TITLE
+            body = (Get-Content release\RELEASE_NOTES.md -Raw)
+            prerelease = ($env:IS_PRERELEASE -eq 'true')
+          } | ConvertTo-Json
+          $release = Invoke-RestMethod -Method Post -Uri "$api/releases" -Headers $headers `
+            -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($payload))
+
+          $assets = Get-ChildItem release -File | Where-Object {
+            $_.Name -like 'SandShark-*-Setup-x64.exe' -or $_.Name -eq 'latest.yml' -or
+            $_.Extension -eq '.blockmap' -or $_.Name -in 'SHA256SUMS.txt', 'BUILD_COMMIT.txt'
+          }
+          foreach ($asset in $assets) {
+            curl.exe -sS --fail -H "Authorization: token $env:FORGEJO_TOKEN" `
+              -F "attachment=@$($asset.FullName)" "$api/releases/$($release.id)/assets?name=$($asset.Name)" | Out-Null
+            if ($LASTEXITCODE) { throw "Uploading $($asset.Name) failed." }
+          }
+          "Published $($release.html_url)"

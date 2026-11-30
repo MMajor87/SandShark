@@ -37,10 +37,27 @@ jobs:
         with:
           ref: ${{ env.RELEASE_TAG || forge.sha }}
 
+      # setup-bun links bunx.exe to bun.exe, and windows only lets an admin (or developer mode)
+      # create symlinks. bun is a single executable, so it is fetched into the tool cache here
+      # and bunx is a copy, which bun recognises by its file name
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.14
+        env:
+          BUN_VERSION: 1.3.14
+        run: |
+          $ErrorActionPreference = 'Stop'
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $dir = Join-Path (Join-Path $env:RUNNER_TOOL_CACHE 'bun') $env:BUN_VERSION
+          $bun = Join-Path $dir 'bun.exe'
+          if (-not (Test-Path $bun)) {
+            $zip = Join-Path $env:RUNNER_TEMP 'bun.zip'
+            Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/oven-sh/bun/releases/download/bun-v$env:BUN_VERSION/bun-windows-x64.zip" -OutFile $zip
+            Expand-Archive -Path $zip -DestinationPath $env:RUNNER_TEMP -Force
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            Copy-Item (Join-Path (Join-Path $env:RUNNER_TEMP 'bun-windows-x64') 'bun.exe') $bun
+            Copy-Item $bun (Join-Path $dir 'bunx.exe')
+          }
+          & $bun --version
+          [IO.File]::AppendAllText($env:GITHUB_PATH, "$dir`n")
 
       - name: Setup Node for Electron Builder
         uses: actions/setup-node@v5

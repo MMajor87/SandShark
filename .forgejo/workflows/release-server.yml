@@ -1,0 +1,114 @@
+# builds a server release on the self hosted forgejo, next to the one github actions publishes
+# from the same tag (tags are push mirrored to github, so both run). this is a private copy:
+# the desktop updater and the server's own update check still read github releases.
+#
+# left to github: the container image on ghcr.io, and the e2e suite.
+name: Release SandShark Server
+
+on:
+  push:
+    tags:
+      - 'sandshark-server-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing SandShark server tag to build'
+        required: true
+        type: string
+
+jobs:
+  release:
+    name: Build and publish server release
+    runs-on: docker
+    timeout-minutes: 45
+    env:
+      RELEASE_TAG: ${{ inputs.tag || forge.ref_name }}
+
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      - name: Validate server tag and record revision
+        id: revision
+        shell: bash
+        run: |
+          version=$(node -p "require('./apps/server/package.json').version")
+          [[ "$RELEASE_TAG" =~ ^sandshark-server-v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$RELEASE_TAG" = "sandshark-server-v$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Lint
+        run: bun lint
+
+      - name: Typecheck
+        run: bun check-types
+
+      # the windows installer build syntax checks its powershell tray script, so it needs pwsh,
+      # which the github ubuntu image ships and debian does not
+      - name: Install Python, discord.py, NSIS and PowerShell
+        run: |
+          curl -fsSL -o /tmp/packages-microsoft-prod.deb https://packages.microsoft.com/config/debian/12/packages-microsoft-prod.deb
+          dpkg -i /tmp/packages-microsoft-prod.deb
+          apt-get update
+          apt-get install -y --no-install-recommends python3 python3-venv nsis powershell
+          python3 -m venv /opt/discord-py
+          /opt/discord-py/bin/pip install -r apps/server/src/http/__tests__/fixtures/requirements.txt
+
+      - name: Run tests
+        run: bun run test
+        env:
+          REQUIRE_DISCORD_PY: '1'
+          SANDSHARK_PYTHON: /opt/discord-py/bin/python
+
+      - name: Build server binaries
+        working-directory: apps/server
+        run: bun run build
+
+      - name: Build Windows server installer
+        working-directory: apps/server
+        run: bun run build:windows-installer
+
+      - name: Generate provenance and checksums
+        working-directory: apps/server/build/out
+        env:
+          RELEASE_SHA: ${{ steps.revision.outputs.sha }}
+          RELEASE_VERSION: ${{ steps.revision.outputs.version }}
+        run: |
+          printf '%s\n' "$RELEASE_SHA" > BUILD_COMMIT.txt
+          sed "s/@SANDSHARK_VERSION@/$RELEASE_VERSION/" ../../installer/linux/install.sh > sandshark-install-linux.sh
+          grep -q "^VERSION=\"$RELEASE_VERSION\"$" sandshark-install-linux.sh
+          sha256sum sandshark-* release.json BUILD_COMMIT.txt > SHA256SUMS.txt
+
+      - name: Collect release assets and notes
+        env:
+          RELEASE_VERSION: ${{ steps.revision.outputs.version }}
+        run: |
+          mkdir -p dist/release
+          cd apps/server/build/out
+          cp sandshark-linux-x64 sandshark-linux-arm64 sandshark-windows-x64.exe \
+            "sandshark-server-$RELEASE_VERSION-setup-x64.exe" sandshark-macos-arm64 \
+            sandshark-install-linux.sh release.json SHA256SUMS.txt BUILD_COMMIT.txt \
+            ../../../../dist/release/
+          cd ../../../..
+          bun packages/scripts/src/latest-release-notes.ts apps/server/RELEASE_NOTES.md dist/RELEASE_NOTES.md "$RELEASE_VERSION"
+
+      - name: Publish release on Forgejo
+        uses: https://code.forgejo.org/actions/forgejo-release@v2.13.4
+        with:
+          direction: upload
+          tag: ${{ env.RELEASE_TAG }}
+          sha: ${{ steps.revision.outputs.sha }}
+          title: SandShark Server ${{ steps.revision.outputs.version }}
+          release-dir: dist/release
+          release-notes-file: dist/RELEASE_NOTES.md

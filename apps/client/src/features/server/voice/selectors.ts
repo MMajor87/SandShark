@@ -9,8 +9,19 @@ export const ownVoiceStateSelector = (state: IRootState) => {
   return state.server.ownVoiceState;
 };
 
-export const pinnedCardSelector = (state: IRootState) =>
-  state.server.pinnedCard;
+export const pinnedCardsSelector = (state: IRootState) =>
+  state.server.pinnedCards;
+
+export const watchedScreenShareUserIdsSelector = (state: IRootState) =>
+  state.server.watchedScreenShareUserIds;
+
+export const isScreenShareWatchedSelector = createCachedSelector(
+  [
+    watchedScreenShareUserIdsSelector,
+    (_: IRootState, userId: number) => userId
+  ],
+  (watchedUserIds, userId) => watchedUserIds.includes(userId)
+)((_, userId) => userId);
 
 export const voiceMoveTargetChannelIdSelector = (state: IRootState) =>
   state.server.voiceMoveTargetChannelId;

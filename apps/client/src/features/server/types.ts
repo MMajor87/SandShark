@@ -51,3 +51,15 @@ export type TReconnectState = {
   maxAttempts: number;
   nextAttemptAt: number | null;
 };
+
+export enum PinnedCardType {
+  USER = 'user',
+  SCREEN_SHARE = 'screen-share',
+  EXTERNAL_STREAM = 'external-stream'
+}
+
+export type TPinnedCard = {
+  id: string;
+  type: PinnedCardType;
+  userId: number;
+};

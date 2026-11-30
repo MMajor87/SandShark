@@ -5,6 +5,7 @@ import { useOwnVoiceState } from '@/features/server/voice/hooks';
 import { ConnectionStatus } from './connection-status';
 import { useMicrophone } from './hooks/use-microphone';
 import { useScreenCapture } from './hooks/use-screen-capture';
+import { useScreenShareWatching } from './hooks/use-screen-share-watching';
 import { useVoiceSession } from './hooks/use-voice-session';
 import { replaceWebcamTrack } from './replace-webcam-track';
 import { createVoiceOperationOwner, stopMediaStream } from './voice-operation';
@@ -111,13 +112,14 @@ export type TVoiceProvider = {
     routerRtpCapabilities: RtpCapabilities,
     channelId: number
   ) => Promise<void>;
-} & Pick<
-  ReturnType<typeof useLocalStreams>,
-  | 'localAudioStream'
-  | 'localVideoStream'
-  | 'localScreenShareStream'
-  | 'localScreenShareAudioStream'
-> &
+} & ReturnType<typeof useScreenShareWatching> &
+  Pick<
+    ReturnType<typeof useLocalStreams>,
+    | 'localAudioStream'
+    | 'localVideoStream'
+    | 'localScreenShareStream'
+    | 'localScreenShareAudioStream'
+  > &
   Pick<
     ReturnType<typeof useRemoteStreams>,
     'remoteUserStreams' | 'externalStreams'
@@ -144,6 +146,8 @@ const VoiceProviderContext = createContext<TVoiceProvider>({
   setStreamQuality: () => Promise.resolve(),
   isSimulcastConsumer: () => false,
   init: () => Promise.resolve(),
+  watchScreenShare: () => Promise.resolve(),
+  stopWatchingScreenShare: () => Promise.resolve(),
   toggleMic: () => Promise.resolve(),
   toggleSound: () => Promise.resolve(),
   toggleWebcam: () => Promise.resolve(),
@@ -387,6 +391,7 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
     createConsumerTransport,
     consume,
     consumeExistingProducers,
+    closeConsumer,
     cleanupTransports,
     getConsumerCodec
   } = useTransports({
@@ -907,6 +912,12 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
       connectionStatus === ConnectionStatus.CONNECTED
   });
 
+  const { watchScreenShare, stopWatchingScreenShare } = useScreenShareWatching({
+    consume,
+    closeConsumer,
+    rtpCapabilitiesRef: deviceRtpCapabilities
+  });
+
   const previousConnectionStatus = useRef(connectionStatus);
 
   useEffect(() => {
@@ -974,6 +985,8 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
       setStreamQuality,
       isSimulcastConsumer,
       init,
+      watchScreenShare,
+      stopWatchingScreenShare,
 
       toggleMic,
       toggleSound,
@@ -1001,6 +1014,8 @@ const VoiceProvider = memo(({ children }: TVoiceProviderProps) => {
       setStreamQuality,
       isSimulcastConsumer,
       init,
+      watchScreenShare,
+      stopWatchingScreenShare,
 
       toggleMic,
       toggleSound,

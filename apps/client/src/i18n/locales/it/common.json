@@ -162,5 +162,10 @@
   "botDidNotRespond": "Il bot non ha risposto a /{{command}}.",
   "failedRunBotCommand": "Impossibile eseguire il comando",
   "failedUseComponent": "Non ha funzionato, riprova",
-  "botSelectApply": "Applica"
+  "botSelectApply": "Applica",
+  "watchStream": "Guarda lo stream",
+  "stopWatchingStream": "Smetti di guardare",
+  "userIsSharingScreen": "{{name}} sta condividendo lo schermo",
+  "userScreen": "Schermo di {{name}}",
+  "failedWatchStream": "Impossibile avviare la visione dello stream"
 }

@@ -14,18 +14,15 @@ import { getFileUrl } from '@/helpers/get-file-url';
 import { cn } from '@/lib/utils';
 import { PluginSlot, StreamKind } from '@sandshark/shared';
 import { HeadphoneOff, MicOff, Monitor, Video } from 'lucide-react';
-import { memo, useCallback, useMemo, useRef } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CardTheme } from './card-theme';
-import { FullscreenButton } from './fullscreen-button';
 import {
   cardBadgeClass,
   cardControlClass,
   cardControlsClass,
   cardDensity
 } from './helpers';
-import { useFullscreen } from './hooks/use-fullscreen';
-import { useVideoStats } from './hooks/use-video-stats';
 import { useVoiceRefs } from './hooks/use-voice-refs';
 import { PictureInPictureButton } from './picture-in-picture-button';
 import { PinButton } from './pin-button';
@@ -43,7 +40,6 @@ type TVoiceUserCardProps = {
   className?: string;
   isPinned?: boolean;
   isAnyCardPinned?: boolean;
-  showScreenShare?: boolean;
 };
 
 const VoiceUserCard = memo(
@@ -56,18 +52,10 @@ const VoiceUserCard = memo(
     isPinned = false,
     showPinControls = true,
     voiceUser,
-    isAnyCardPinned = false,
-    showScreenShare = true
+    isAnyCardPinned = false
   }: TVoiceUserCardProps) => {
     const { t } = useTranslation('common');
-    const {
-      videoRef,
-      screenShareRef,
-      screenShareAudioRef,
-      hasVideoStream,
-      hasScreenShareStream,
-      hasScreenShareAudioStream
-    } = useVoiceRefs(userId);
+    const { videoRef, hasVideoStream } = useVoiceRefs(userId);
     const { volumeKey } = useStreamVolumeControl({ type: 'user', userId });
     const { devices } = useDevices();
     const isOwnUser = useIsOwnUser(userId);
@@ -79,18 +67,8 @@ const VoiceUserCard = memo(
 
     const isCompact = isAnyCardPinned && !isPinned;
     const density = cardDensity(isCompact);
-    const isShowingScreenShare = showScreenShare && hasScreenShareStream;
-    const hasVisualStream = isShowingScreenShare || hasVideoStream;
-    const visualStreamKind = isShowingScreenShare
-      ? StreamKind.SCREEN
-      : StreamKind.VIDEO;
-    const visualRef = isShowingScreenShare ? screenShareRef : videoRef;
-    const videoStats = useVideoStats(visualRef, hasVisualStream);
-    const containerRef = useRef<HTMLDivElement>(null);
-    const { isFullscreen, toggleFullscreen, handleDoubleClick } =
-      useFullscreen(containerRef);
     const showQualityControl =
-      !isOwnUser && webRtcSimulcastEnabled && hasVisualStream;
+      !isOwnUser && webRtcSimulcastEnabled && hasVideoStream;
     const micTitle = voiceUser.state.serverMuted
       ? t('mutedByModerator')
       : undefined;
@@ -103,10 +81,6 @@ const VoiceUserCard = memo(
       }
     }, [isPinned, onPin, onUnpin]);
 
-    const handleToggleFullscreen = useCallback(() => {
-      void toggleFullscreen();
-    }, [toggleFullscreen]);
-
     const pluginSlotProps = useMemo(
       () => ({ channelId, userId }),
       [channelId, userId]
@@ -114,26 +88,21 @@ const VoiceUserCard = memo(
 
     const backgroundStyle = useMemo(
       () =>
-        hasVisualStream
+        hasVideoStream
           ? { backgroundColor: '#000000' }
           : { backgroundImage: `url("${getFileUrl(voiceUser.banner)}")` },
-      [hasVisualStream, voiceUser.banner]
+      [hasVideoStream, voiceUser.banner]
     );
 
     return (
       <div
-        ref={containerRef}
         className={cn(
           'relative bg-card overflow-hidden group/voice-user-card',
           'flex items-center justify-center',
-          'size-full',
-          isFullscreen
-            ? 'rounded-none border-none'
-            : 'rounded border border-border',
+          'size-full rounded border border-border',
           isActivelySpeaking && speakingEffectClass,
           className
         )}
-        onDoubleClick={isShowingScreenShare ? handleDoubleClick : undefined}
       >
         {voiceUser.banner && showUserBanners ? (
           <div
@@ -143,34 +112,23 @@ const VoiceUserCard = memo(
         ) : (
           <CardTheme
             profileColor={voiceUser.profileColor}
-            hasVideoStream={hasVisualStream}
+            hasVideoStream={hasVideoStream}
           />
         )}
 
-        {hasVisualStream && (
+        {hasVideoStream && (
           <video
-            ref={visualRef}
+            ref={videoRef}
             autoPlay
             muted
             playsInline
             className={cn(
               'absolute inset-0 w-full h-full object-contain',
-              !isShowingScreenShare &&
-                isOwnUser &&
-                devices.mirrorOwnVideo &&
-                '-scale-x-100'
+              isOwnUser && devices.mirrorOwnVideo && '-scale-x-100'
             )}
           />
         )}
-        {isShowingScreenShare && hasScreenShareAudioStream && (
-          <audio
-            ref={screenShareAudioRef}
-            autoPlay
-            playsInline
-            className="hidden"
-          />
-        )}
-        {!hasVisualStream && (
+        {!hasVideoStream && (
           <UserAvatar
             userId={userId}
             className={cn(
@@ -218,25 +176,17 @@ const VoiceUserCard = memo(
           {showQualityControl && (
             <QualityButton
               streamId={userId}
-              kind={visualStreamKind}
-              disabled={!isSimulcastConsumer(userId, visualStreamKind)}
+              kind={StreamKind.VIDEO}
+              disabled={!isSimulcastConsumer(userId, StreamKind.VIDEO)}
               size={density.icon}
               className={cardControlClass()}
             />
           )}
-          {hasVisualStream && (
+          {hasVideoStream && (
             <PictureInPictureButton
-              videoRef={visualRef}
+              videoRef={videoRef}
               size={density.icon}
               className={cardControlClass()}
-            />
-          )}
-          {isShowingScreenShare && (
-            <FullscreenButton
-              isFullscreen={isFullscreen}
-              handleToggleFullscreen={handleToggleFullscreen}
-              size={density.icon}
-              className={cardControlClass(isFullscreen)}
             />
           )}
           {showPinControls && (
@@ -296,12 +246,6 @@ const VoiceUserCard = memo(
             >
               {voiceUser.name}
             </p>
-            {isShowingScreenShare && videoStats && (
-              <span className="text-muted-foreground text-xs ml-2 leading-none shrink-0">
-                {videoStats.width}x{videoStats.height}
-                {videoStats.frameRate > 0 && ` ${videoStats.frameRate}fps`}
-              </span>
-            )}
           </div>
         </div>
       </div>

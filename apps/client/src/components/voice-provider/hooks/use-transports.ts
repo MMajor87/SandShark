@@ -1,3 +1,4 @@
+import { isScreenShareWatched } from '@/features/server/voice/actions';
 import { voiceLogger } from '@/helpers/browser-logger';
 import type { TRemoteUserStreamKinds } from '@/types';
 import {
@@ -557,12 +558,14 @@ const useTransports = ({
           ...remoteVideoIds.map((id) =>
             consume(id, StreamKind.VIDEO, rtpCapabilities)
           ),
-          ...remoteScreenIds.map((id) =>
-            consume(id, StreamKind.SCREEN, rtpCapabilities)
-          ),
-          ...remoteScreenAudioIds.map((id) =>
-            consume(id, StreamKind.SCREEN_AUDIO, rtpCapabilities)
-          ),
+          // screen shares are opt in. A recovery after a dropped transport comes back here,
+          // so the ones already being watched are picked up again
+          ...remoteScreenIds
+            .filter(isScreenShareWatched)
+            .map((id) => consume(id, StreamKind.SCREEN, rtpCapabilities)),
+          ...remoteScreenAudioIds
+            .filter(isScreenShareWatched)
+            .map((id) => consume(id, StreamKind.SCREEN_AUDIO, rtpCapabilities)),
           ...remoteExternalStreamIds.flatMap((id) => {
             const tracks = externalStreamTracks?.[id];
             const pending: Promise<void>[] = [];
@@ -587,6 +590,17 @@ const useTransports = ({
     },
     [consume]
   );
+
+  // closing runs the cleanup listeners registered in consume, which drop the stream
+  const closeConsumer = useCallback((remoteId: number, kind: StreamKind) => {
+    const consumer = consumers.current[remoteId]?.[kind];
+
+    if (!consumer || consumer.closed) return;
+
+    voiceLogger.info('consumer: closing', { remoteId, kind });
+
+    consumer.close();
+  }, []);
 
   const getConsumerCodec = useCallback(
     (remoteId: number, kind: StreamKind): string | undefined => {
@@ -637,6 +651,7 @@ const useTransports = ({
     createConsumerTransport,
     consume,
     consumeExistingProducers,
+    closeConsumer,
     cleanupTransports,
     getConsumerCodec
   };

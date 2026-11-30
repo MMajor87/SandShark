@@ -12,6 +12,7 @@ import {
   PinnedCardType,
   usePinCardController
 } from './hooks/use-pin-card-controller';
+import { ScreenShareCard } from './screen-share-card';
 import { VoiceGrid } from './voice-grid';
 import { VoiceUserCard } from './voice-user-card';
 
@@ -22,44 +23,34 @@ type TChannelProps = {
 const VoiceChannel = memo(({ channelId }: TChannelProps) => {
   const voiceUsers = useVoiceUsersByChannelId(channelId);
   const externalStreams = useVoiceChannelExternalStreamsList(channelId);
-  const { pinnedCard, pinCard, unpinCard, isPinned } = usePinCardController();
+  const { pinnedCardIds, pinCard, unpinCard, isPinned } =
+    usePinCardController();
   const hideNonVideoParticipants = useHideNonVideoParticipants();
   const hideOwnScreenShare = useHideOwnScreenShare();
   const ownUserId = useOwnUserId();
-  const isAnyCardPinned = pinnedCard !== undefined;
+  const isAnyCardPinned = pinnedCardIds.length > 0;
 
   const cards = useMemo(() => {
     const cards: React.ReactNode[] = [];
 
-    // Check if there are any video streams at all
     const hasAnyVideoStreams =
       voiceUsers.some(
         (user) => user.state.webcamEnabled || user.state.sharingScreen
       ) || externalStreams.some((stream) => stream.tracks.video);
 
-    // Only apply the filter if there are some video streams
+    // only apply the filter if there are some video streams
     const shouldFilterNonVideo = hideNonVideoParticipants && hasAnyVideoStreams;
 
     voiceUsers.forEach((voiceUser) => {
       const userCardId = `user-${voiceUser.id}`;
-      const shouldHideOwnScreenShare =
-        hideOwnScreenShare && voiceUser.id === ownUserId;
-      const hasVideo =
-        voiceUser.state.webcamEnabled ||
-        (voiceUser.state.sharingScreen && !shouldHideOwnScreenShare);
 
-      // Only show user card if not filtering, or if they have video
-      if (!shouldFilterNonVideo || hasVideo) {
-        const isScreenSharePinned =
-          pinnedCard?.type === PinnedCardType.SCREEN_SHARE &&
-          pinnedCard.userId === voiceUser.id;
-
+      if (!shouldFilterNonVideo || voiceUser.state.webcamEnabled) {
         cards.push(
           <VoiceUserCard
             key={userCardId}
             userId={voiceUser.id}
             channelId={channelId}
-            isPinned={isPinned(userCardId) || isScreenSharePinned}
+            isPinned={isPinned(userCardId)}
             isAnyCardPinned={isAnyCardPinned}
             onPin={() =>
               pinCard({
@@ -68,19 +59,39 @@ const VoiceChannel = memo(({ channelId }: TChannelProps) => {
                 userId: voiceUser.id
               })
             }
-            onUnpin={unpinCard}
+            onUnpin={() => unpinCard(userCardId)}
             voiceUser={voiceUser}
-            showScreenShare={!shouldHideOwnScreenShare}
           />
         );
       }
+    });
+
+    // a share gets a card of its own next to the user's, so a webcam and a screen can be
+    // watched together, and so can several screens
+    voiceUsers.forEach((voiceUser) => {
+      if (!voiceUser.state.sharingScreen) return;
+      if (hideOwnScreenShare && voiceUser.id === ownUserId) return;
+
+      const screenCardId = `screen-${voiceUser.id}`;
+
+      cards.push(
+        <ScreenShareCard
+          key={screenCardId}
+          cardId={screenCardId}
+          userId={voiceUser.id}
+          isPinned={isPinned(screenCardId)}
+          isAnyCardPinned={isAnyCardPinned}
+          onPin={pinCard}
+          onUnpin={() => unpinCard(screenCardId)}
+          showPinControls
+        />
+      );
     });
 
     externalStreams.forEach((stream) => {
       const externalStreamCardId = `external-stream-${stream.streamId}`;
       const hasVideo = stream.tracks.video;
 
-      // Only show external stream card if not filtering, or if it has video
       if (!shouldFilterNonVideo || hasVideo) {
         cards.push(
           <ExternalStreamCard
@@ -89,14 +100,8 @@ const VoiceChannel = memo(({ channelId }: TChannelProps) => {
             streamId={stream.streamId}
             stream={stream}
             isPinned={isPinned(externalStreamCardId)}
-            onPin={() =>
-              pinCard({
-                id: externalStreamCardId,
-                type: PinnedCardType.EXTERNAL_STREAM,
-                userId: stream.streamId
-              })
-            }
-            onUnpin={unpinCard}
+            onPin={pinCard}
+            onUnpin={() => unpinCard(externalStreamCardId)}
             showPinControls
           />
         );
@@ -107,7 +112,6 @@ const VoiceChannel = memo(({ channelId }: TChannelProps) => {
   }, [
     voiceUsers,
     externalStreams,
-    pinnedCard,
     channelId,
     isPinned,
     pinCard,
@@ -135,15 +139,7 @@ const VoiceChannel = memo(({ channelId }: TChannelProps) => {
 
   return (
     <div className="flex flex-col size-full relative bg-background overflow-hidden group/voice-stage">
-      <VoiceGrid
-        pinnedCardId={
-          pinnedCard?.type === PinnedCardType.SCREEN_SHARE
-            ? `user-${pinnedCard.userId}`
-            : pinnedCard?.id
-        }
-      >
-        {cards}
-      </VoiceGrid>
+      <VoiceGrid pinnedCardIds={pinnedCardIds}>{cards}</VoiceGrid>
       <ControlsBar channelId={channelId} />
     </div>
   );

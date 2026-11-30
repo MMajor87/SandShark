@@ -15,14 +15,14 @@ import { useTranslation } from 'react-i18next';
 
 type TVoiceGridProps = {
   children: ReactNode[];
-  pinnedCardId?: string;
+  pinnedCardIds: string[];
   className?: string;
 };
 
 const OPTIMAL_CELL_ASPECT_RATIO = 1.5;
 
 const VoiceGrid = memo(
-  ({ children, pinnedCardId, className }: TVoiceGridProps) => {
+  ({ children, pinnedCardIds, className }: TVoiceGridProps) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const [containerSize, setContainerSize] = useState<{
       width: number;
@@ -34,6 +34,24 @@ const VoiceGrid = memo(
     const handleToggleParticipants = useCallback(() => {
       setHideParticipants((hidden) => !hidden);
     }, []);
+
+    const { pinnedCards, regularCards } = useMemo(() => {
+      const childArray = Array.isArray(children) ? children : [children];
+
+      // a pin can outlive its card (the share ended), so only cards still here count
+      const isPinnedChild = (child: ReactNode) =>
+        isValidElement(child) &&
+        typeof child.key === 'string' &&
+        pinnedCardIds.includes(child.key);
+
+      return {
+        pinnedCards: childArray.filter(isPinnedChild),
+        regularCards: childArray.filter((child) => !isPinnedChild(child))
+      };
+    }, [children, pinnedCardIds]);
+
+    const hasPinnedCards = pinnedCards.length > 0;
+    const stageCards = hasPinnedCards ? pinnedCards : regularCards;
 
     useLayoutEffect(() => {
       const element = containerRef.current;
@@ -50,7 +68,7 @@ const VoiceGrid = memo(
       resizeObserver.observe(element);
 
       return () => resizeObserver.disconnect();
-    }, []);
+    }, [hasPinnedCards]);
 
     const calculateOptimalGrid = (
       totalCards: number,
@@ -83,47 +101,40 @@ const VoiceGrid = memo(
     };
 
     const gridCols = useMemo(() => {
-      const childArray = Array.isArray(children) ? children : [children];
-      const totalCards = childArray.length;
-
       if (!containerSize) {
         return 1;
       }
 
       const { cols } = calculateOptimalGrid(
-        totalCards,
+        stageCards.length,
         containerSize.width,
         containerSize.height
       );
 
       return cols;
-    }, [children, containerSize]);
+    }, [stageCards.length, containerSize]);
 
-    const { pinnedCard, regularCards } = useMemo(() => {
-      const childArray = Array.isArray(children) ? children : [children];
-
-      if (pinnedCardId) {
-        const pinned = childArray.find(
-          (child: ReactNode) =>
-            isValidElement(child) && child.key === pinnedCardId
-        );
-
-        const regular = childArray.filter(
-          (child: ReactNode) =>
-            !isValidElement(child) || child.key !== pinnedCardId
-        );
-
-        return { pinnedCard: pinned, regularCards: regular };
-      }
-
-      return { pinnedCard: null, regularCards: childArray };
-    }, [children, pinnedCardId]);
-
-    if (pinnedCardId && pinnedCard) {
+    if (hasPinnedCards) {
       return (
         <div className={cn('flex flex-col h-full', className)}>
           <div className="flex-1 p-3 min-h-0 relative">
-            {pinnedCard}
+            <div
+              ref={containerRef}
+              className="grid size-full gap-3"
+              style={{
+                gridTemplateColumns: `repeat(${gridCols}, 1fr)`,
+                gridTemplateRows: `repeat(${Math.ceil(pinnedCards.length / gridCols)}, 1fr)`
+              }}
+            >
+              {pinnedCards.map((card, index) => (
+                <div
+                  key={isValidElement(card) ? card.key : index}
+                  className="min-h-0 min-w-0"
+                >
+                  {card}
+                </div>
+              ))}
+            </div>
             <div className="flex w-full justify-center absolute bottom-0 left-0 right-0 mb-5 pointer-events-none">
               <Tooltip content={t('toggleParticipants')}>
                 <button

@@ -4,7 +4,7 @@ import {
   useIsCurrentVoiceChannelSelected
 } from '@/features/server/channels/hooks';
 import { useOwnUserId, useUserById } from '@/features/server/users/hooks';
-import { usePinnedCard } from '@/features/server/voice/hooks';
+import { usePinnedCards } from '@/features/server/voice/hooks';
 import type { TRemoteStreams } from '@/types';
 import { IconButton } from '@sandshark/ui';
 import { ArrowDownLeft, SendToBack, X } from 'lucide-react';
@@ -31,7 +31,9 @@ const FloatingPinnedCard = memo(
     const { cardRef, handleMouseDown, getStyle, resetCard } = useFloatingCard();
     const videoRef = useRef<HTMLVideoElement>(null);
     const [open, setOpen] = useState(true);
-    const pinnedCard = usePinnedCard();
+    const pinnedCards = usePinnedCards();
+    // several cards can be pinned, the floating card follows the latest one
+    const pinnedCard = pinnedCards[pinnedCards.length - 1];
     const ownUserId = useOwnUserId();
     const currentVoiceChannelSelected = useCurrentVoiceChannelId();
     const isCurrentVoiceChannelSelected = useIsCurrentVoiceChannelSelected();
@@ -49,15 +51,17 @@ const FloatingPinnedCard = memo(
         return externalStream?.videoStream;
       }
 
+      const isScreenShare = pinnedCard.type === PinnedCardType.SCREEN_SHARE;
+
       if (pinnedCard.userId === ownUserId) {
-        return localScreenShareStream || localVideoStream || undefined;
+        return isScreenShare ? localScreenShareStream : localVideoStream;
       }
 
       const streamInfo = remoteUserStreams[pinnedCard.userId];
 
       if (!streamInfo) return undefined;
 
-      return streamInfo.screen || streamInfo.video || undefined;
+      return isScreenShare ? streamInfo.screen : streamInfo.video;
     }, [
       pinnedCard,
       remoteUserStreams,

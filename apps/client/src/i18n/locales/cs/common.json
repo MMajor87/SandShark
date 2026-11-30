@@ -162,5 +162,10 @@
   "botDidNotRespond": "Bot neodpověděl na /{{command}}.",
   "failedRunBotCommand": "Příkaz se nepodařilo spustit",
   "failedUseComponent": "Nepodařilo se, zkuste to znovu",
-  "botSelectApply": "Použít"
+  "botSelectApply": "Použít",
+  "watchStream": "Sledovat stream",
+  "stopWatchingStream": "Přestat sledovat",
+  "userIsSharingScreen": "{{name}} sdílí obrazovku",
+  "userScreen": "Obrazovka uživatele {{name}}",
+  "failedWatchStream": "Sledování streamu se nepodařilo spustit"
 }

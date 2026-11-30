@@ -600,6 +600,149 @@ describe('voice router', () => {
     });
   });
 
+  // like closeProducer, the consumer only ever sees close() and its close observer from the
+  // runtime, so a stand-in is enough to check the route drops it without mediasoup
+  describe('closeConsumer', () => {
+    const createFakeConsumer = () => {
+      const closeListeners: (() => void)[] = [];
+      const state = { closed: false };
+
+      const consumer = {
+        observer: {
+          on: (event: string, listener: () => void) => {
+            if (event === 'close') closeListeners.push(listener);
+          }
+        },
+        close: () => {
+          state.closed = true;
+          closeListeners.forEach((listener) => listener());
+        }
+      } as unknown as Parameters<VoiceRuntime['addConsumer']>[3];
+
+      return { consumer, state };
+    };
+
+    const withConsumer = async () => {
+      const runtime = new VoiceRuntime(VOICE_CHANNEL_ID);
+      const { consumer, state } = createFakeConsumer();
+
+      runtime.addUser(1, { micMuted: false, soundMuted: false });
+      runtime.addUser(2, { micMuted: false, soundMuted: false });
+      runtime.addConsumer(2, 1, StreamKind.SCREEN, consumer);
+
+      const { caller } = await initTest(2, undefined, {
+        currentVoiceChannelId: VOICE_CHANNEL_ID
+      });
+
+      return { runtime, caller, state };
+    };
+
+    test('should close the consumer and drop it from the runtime', async () => {
+      const { runtime, caller, state } = await withConsumer();
+
+      try {
+        await caller.voice.closeConsumer({
+          remoteId: 1,
+          kind: StreamKind.SCREEN
+        });
+
+        expect(state.closed).toBe(true);
+        expect(runtime.getConsumer(2, 1, StreamKind.SCREEN)).toBeUndefined();
+      } finally {
+        await runtime.destroy();
+      }
+    });
+
+    test('should leave the consumers of other streams alone', async () => {
+      const { runtime, caller, state } = await withConsumer();
+
+      try {
+        await caller.voice.closeConsumer({
+          remoteId: 1,
+          kind: StreamKind.SCREEN_AUDIO
+        });
+
+        expect(state.closed).toBe(false);
+        expect(runtime.getConsumer(2, 1, StreamKind.SCREEN)).toBeDefined();
+      } finally {
+        await runtime.destroy();
+      }
+    });
+
+    test('should ignore a close from a user who already left voice', async () => {
+      const { caller } = await initTest(2);
+
+      await expect(
+        caller.voice.closeConsumer({ remoteId: 1, kind: StreamKind.SCREEN })
+      ).resolves.toBeUndefined();
+    });
+
+    test('should ignore a close for a consumer that is already gone', async () => {
+      const { runtime, caller } = await joinVoiceChannelTwo(2);
+
+      try {
+        await expect(
+          caller.voice.closeConsumer({ remoteId: 1, kind: StreamKind.SCREEN })
+        ).resolves.toBeUndefined();
+      } finally {
+        await runtime.destroy();
+      }
+    });
+
+    test('should refuse a close when the runtime is gone', async () => {
+      const { caller } = await initTest(2, undefined, {
+        currentVoiceChannelId: PRIVATE_VOICE_CHANNEL_ID
+      });
+
+      await expect(
+        caller.voice.closeConsumer({ remoteId: 1, kind: StreamKind.SCREEN })
+      ).rejects.toThrow('Voice runtime not found for this channel');
+    });
+
+    test('should refuse a close without the global voice permission', async () => {
+      await revokeFromDefaultRole(Permission.JOIN_VOICE_CHANNELS);
+
+      const { caller } = await initTest(2, undefined, {
+        currentVoiceChannelId: VOICE_CHANNEL_ID
+      });
+
+      await expect(
+        caller.voice.closeConsumer({ remoteId: 1, kind: StreamKind.SCREEN })
+      ).rejects.toThrow('Insufficient permissions');
+    });
+
+    test('should rate limit close spam', async () => {
+      const { runtime, caller } = await joinVoiceChannelTwo(2);
+
+      try {
+        for (let i = 0; i < config.rateLimiters.voiceStream.maxRequests; i++) {
+          await caller.voice
+            .closeConsumer({ remoteId: 1, kind: StreamKind.SCREEN })
+            .catch(() => {});
+        }
+
+        await expect(
+          caller.voice.closeConsumer({ remoteId: 1, kind: StreamKind.SCREEN })
+        ).rejects.toThrow('Too many requests. Please try again shortly.');
+      } finally {
+        await runtime.destroy();
+      }
+    });
+
+    test('should refuse a kind that is not a stream kind', async () => {
+      const { caller } = await initTest(2, undefined, {
+        currentVoiceChannelId: VOICE_CHANNEL_ID
+      });
+
+      await expect(
+        caller.voice.closeConsumer({
+          remoteId: 1,
+          kind: 'not-a-kind' as StreamKind
+        })
+      ).rejects.toThrow();
+    });
+  });
+
   describe('produce', () => {
     test('should refuse a screen share without SHARE_SCREEN', async () => {
       await revokeFromDefaultRole(Permission.SHARE_SCREEN);

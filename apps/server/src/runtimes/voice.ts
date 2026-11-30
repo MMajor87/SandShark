@@ -805,6 +805,15 @@ class VoiceRuntime {
     });
   };
 
+  public removeConsumer = (
+    userId: number,
+    remoteId: number,
+    kind: StreamKind
+  ) => {
+    // the close observer registered in addConsumer drops it from the map
+    this.consumers[userId]?.[this.getConsumerKey(remoteId, kind)]?.close();
+  };
+
   public createExternalStream = (options: {
     title: string;
     key: string;

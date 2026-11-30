@@ -1,4 +1,3 @@
-import type { TPinnedCard } from '@/components/channel-view/voice/hooks/use-pin-card-controller';
 import { pushToTalkSelectedSelector } from '@/features/app/selectors';
 import { store } from '@/features/store';
 import { voiceLogger } from '@/helpers/browser-logger';
@@ -26,9 +25,12 @@ import {
   selectedChannelIdSelector
 } from '../channels/selectors';
 import { serverSliceActions } from '../slice';
-import { SoundType } from '../types';
+import { SoundType, type TPinnedCard } from '../types';
 import { ownUserIdSelector } from '../users/selectors';
-import { ownVoiceStateSelector } from './selectors';
+import {
+  isScreenShareWatchedSelector,
+  ownVoiceStateSelector
+} from './selectors';
 import { VOICE_REACTION_DURATION_MS } from './statics';
 
 const syncOwnServerMute = (
@@ -93,7 +95,8 @@ export const clearLocalVoiceSession = (): void => {
 
   setCurrentVoiceChannelId(undefined);
   updateOwnVoiceState({ webcamEnabled: false, sharingScreen: false });
-  setPinnedCard(undefined);
+  clearPinnedCards();
+  store.dispatch(serverSliceActions.clearWatchedScreenShares());
 };
 
 export const removeUserFromVoiceChannel = (
@@ -328,9 +331,29 @@ export const setVoiceMoveTargetChannelId = (
   store.dispatch(serverSliceActions.setVoiceMoveTargetChannelId(channelId));
 };
 
-export const setPinnedCard = (pinnedCard: TPinnedCard | undefined): void => {
-  store.dispatch(serverSliceActions.setPinnedCard(pinnedCard));
+export const pinCard = (card: TPinnedCard): void => {
+  store.dispatch(serverSliceActions.addPinnedCard(card));
 };
+
+export const unpinCard = (cardId: string): void => {
+  store.dispatch(serverSliceActions.removePinnedCard(cardId));
+};
+
+export const clearPinnedCards = (): void => {
+  store.dispatch(serverSliceActions.clearPinnedCards());
+};
+
+export const addWatchedScreenShare = (userId: number): void => {
+  store.dispatch(serverSliceActions.addWatchedScreenShare(userId));
+};
+
+export const removeWatchedScreenShare = (userId: number): void => {
+  store.dispatch(serverSliceActions.removeWatchedScreenShare(userId));
+};
+
+// read imperatively by the voice provider when a producer appears, outside any component
+export const isScreenShareWatched = (userId: number): boolean =>
+  isScreenShareWatchedSelector(store.getState(), userId);
 
 export const setHideNonVideoParticipants = (value: boolean): void => {
   store.dispatch(serverSliceActions.setHideNonVideoParticipants(value));

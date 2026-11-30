@@ -54,10 +54,14 @@ jobs:
       - name: Typecheck
         run: bun check-types
 
-      - name: Install Python, discord.py and NSIS
+      # the windows installer build syntax checks its powershell tray script, so it needs pwsh,
+      # which the github ubuntu image ships and debian does not
+      - name: Install Python, discord.py, NSIS and PowerShell
         run: |
+          curl -fsSL -o /tmp/packages-microsoft-prod.deb https://packages.microsoft.com/config/debian/12/packages-microsoft-prod.deb
+          dpkg -i /tmp/packages-microsoft-prod.deb
           apt-get update
-          apt-get install -y --no-install-recommends python3 python3-venv nsis
+          apt-get install -y --no-install-recommends python3 python3-venv nsis powershell
           python3 -m venv /opt/discord-py
           /opt/discord-py/bin/pip install -r apps/server/src/http/__tests__/fixtures/requirements.txt
 
